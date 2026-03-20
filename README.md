@@ -2,73 +2,85 @@
 
 Viyu Network Solutions — MSP operational scripts for CW Automate endpoint deployment.
 
-## Usage
+> **This is a PUBLIC repository.** It contains ONLY generic, parameterized scripts with no client data, internal hostnames, or credentials. See [SECURITY.md](.github/SECURITY.md).
 
-### Programmatic (Claude Code / viyu-agents)
-Scripts are pulled via raw GitHub URLs by Claude Code sessions and CW Automate agents:
+## Quick Deploy (CWA Endpoint)
 
 ```powershell
-# From any CWA-managed endpoint
+# Download and run one-time disk cleanup
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest "https://raw.githubusercontent.com/Viyu-Network-Solutions/viyu-msp-scripts/main/disk-cleanup/Install-ScheduledDiskCleanup.ps1" -OutFile "C:\LTSvc\Scripts\Install-ScheduledDiskCleanup.ps1" -UseBasicParsing
+Invoke-WebRequest 'https://raw.githubusercontent.com/Viyu-Network-Solutions/viyu-msp-scripts/main/disk-cleanup/Invoke-DiskCleanup.ps1' -OutFile 'C:\LTSvc\Scripts\Invoke-DiskCleanup.ps1' -UseBasicParsing
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\LTSvc\Scripts\Invoke-DiskCleanup.ps1'
 ```
 
-### LTShare Sync
-To sync all scripts to the CW Automate LTShare for fleet deployment:
+```powershell
+# Install weekly scheduled cleanup (Saturday 2AM, logs to viyu.support event source)
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest 'https://raw.githubusercontent.com/Viyu-Network-Solutions/viyu-msp-scripts/main/disk-cleanup/Install-ScheduledDiskCleanup.ps1' -OutFile 'C:\LTSvc\Scripts\Install-ScheduledDiskCleanup.ps1' -UseBasicParsing
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\LTSvc\Scripts\Install-ScheduledDiskCleanup.ps1'
+```
+
+## Programmatic Usage (Claude Code / viyu-agents)
+
+Claude Code sessions pull scripts via raw GitHub URL during automated operations:
 
 ```powershell
-$baseUrl = "https://raw.githubusercontent.com/Viyu-Network-Solutions/viyu-msp-scripts/main"
-$dest = "C:\LTShare\Scripts\Viyu"
-New-Item -Path $dest -ItemType Directory -Force | Out-Null
-@(
-    "disk-cleanup/Invoke-DiskCleanup.ps1",
-    "disk-cleanup/Install-ScheduledDiskCleanup.ps1"
-) | ForEach-Object {
-    $file = Split-Path $_ -Leaf
-    Invoke-WebRequest "$baseUrl/$_" -OutFile "$dest\$file" -UseBasicParsing
-    Write-Output "Synced: $file ($((Get-Item "$dest\$file").Length) bytes)"
-}
+# Pattern for any script in this repo
+$baseUrl = 'https://raw.githubusercontent.com/Viyu-Network-Solutions/viyu-msp-scripts/main'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest "$baseUrl/disk-cleanup/Install-ScheduledDiskCleanup.ps1" `
+    -OutFile 'C:\LTSvc\Scripts\Install-ScheduledDiskCleanup.ps1' -UseBasicParsing
 ```
 
 ## Scripts
 
 ### disk-cleanup/
-| Script | Purpose |
-|--------|---------|
-| `Invoke-DiskCleanup.ps1` | One-time non-intrusive disk cleanup. Clears temp files, WU cache, browser caches, Teams cache, Dell/HP bloat, Recycle Bin. Safe during business hours. PS 2.0+ compatible. |
-| `Install-ScheduledDiskCleanup.ps1` | Installs weekly scheduled cleanup task. Logs to Application Event Log under `viyu.support` source. Auto-detects PS version (PS 5+ module or schtasks.exe fallback). Idempotent. |
+
+| Script | Purpose | Parameters |
+|--------|---------|------------|
+| `Invoke-DiskCleanup.ps1` | One-time non-intrusive cleanup. Clears temp, WU cache, browser/Teams cache, Dell/HP bloat, Recycle Bin. Safe during business hours. | `-ReportOnly`, `-IsServer`, `-SkipDISM`, `-SkipBrowserCache` |
+| `Install-ScheduledDiskCleanup.ps1` | Installs weekly scheduled task. Logs to Application Event Log under `viyu.support` source. | `-DayOfWeek`, `-TimeOfDay`, `-WarningThresholdGB`, `-SkipBrowserCache`, `-Uninstall` |
 
 ### patch-remediation/
+
 | Script | Purpose |
 |--------|---------|
-| `Invoke-PatchRemediation.ps1` | Windows Update component reset and repair. |
+| `Invoke-PatchRemediation.ps1` | Windows Update component reset and repair |
 
-## Event Log Integration
+## Event Log
 
-Scripts log to the **Application** event log under source **viyu.support**:
+Scripts log to **Application** event log, source **viyu.support**:
 
 | Event ID | Level | Meaning |
 |----------|-------|---------|
-| 1000 | Information | Cleanup completed successfully |
-| 1001 | Warning | Cleanup completed but free space still below threshold |
-| 2000 | Error | Cleanup failed |
+| 1000 | Information | Operation completed successfully |
+| 1001 | Warning | Completed but below threshold |
+| 2000 | Error | Operation failed |
 
-Query: `Get-EventLog -LogName Application -Source viyu.support -Newest 10`
+```powershell
+Get-EventLog -LogName Application -Source viyu.support -Newest 10
+```
 
 ## Compatibility
 
-- Windows 11 / 10 / Server 2022 / 2019 / 2016 (PowerShell 5+)
-- Windows Embedded Standard (PowerShell 2.0) — auto-fallback to schtasks.exe and -notcontains
-- CW Automate agent (SYSTEM context)
-- Safe during business hours — no reboots, no user data deletion
+| OS | PS Version | Support |
+|----|-----------|---------|
+| Windows 11 / 10 | 5.1 | Full (ScheduledTasks module) |
+| Server 2022 / 2019 / 2016 | 5.1 | Full |
+| Windows Embedded Standard | 2.0 | Auto-fallback (schtasks.exe, -notcontains, COM RecycleBin) |
+
+## Privacy
+
+This repo is **public** for programmatic endpoint access. It must NEVER contain:
+- Client names, hostnames, IP addresses, or domain names
+- Server names or internal URLs
+- Credentials, API keys, or tokens
+- CW Manage/Automate company IDs or ticket numbers
+- Any personally identifiable information
+
+All client-specific operational data lives in the **private** `viyu-Managed-Services-Operations` repo.
 
 ## Access
 
-For API access (PAT tokens), contact:
-- Andrew Thompson — athompson@viyu.net
-- Suleman Manji — smanji@viyu.net
-- Support — support@viyu.net
-
-## License
-
-Internal use — Viyu Network Solutions and authorized partners.
+Write access: Viyu Network Solutions GitHub organization members.
+PAT tokens for CI/CD: contact support@viyu.net, athompson@viyu.net, or smanji@viyu.net.
